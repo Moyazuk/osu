@@ -275,37 +275,60 @@ namespace osu.Game.Rulesets.Osu.Difficulty
                 return 0.0;
 
             // This percentage only considers HitCircles of any value - in this part of the calculation we focus on hitting the timing hit window.
-            double betterAccuracyPercentage;
+            //double betterAccuracyPercentage;
             int amountHitObjectsWithAccuracy = attributes.HitCircleCount;
             if (!usingClassicSliderAccuracy || usingScoreV2)
                 amountHitObjectsWithAccuracy += attributes.SliderCount;
+            //TODO: remove sliderend drops?
+            int nonGreats = countOk + countMeh + countMiss;
+            if (nonGreats > amountHitObjectsWithAccuracy)
+            {
+                return 0.0;
+            }
+            double lengthSecs = attributes.MapLength / (1000 * clockRate);
+            double ratioWithUnhelpfulName = (-1 * (Math.Log(lengthSecs / (3600 + lengthSecs), 2))) + 1;
+            lengthSecs = lengthSecs / ratioWithUnhelpfulName;
+            double probabilityToGet = lengthSecs / (3600 + lengthSecs);
+            // We now want to find what the probability of a hit being a non-Great would have to be for the probability of getting the observed score or better to equal probabilityToGet
+            // Set up bounds for binary search
+            // TODO: prove these bounds 100% always capture the true value?
+            double lowerBound = nonGreats / (double)(amountHitObjectsWithAccuracy * 2);
+            double upperBound = (nonGreats + 1) * 16 / (double)amountHitObjectsWithAccuracy;
+            double observedProbabilityToGet;
 
-            if (amountHitObjectsWithAccuracy > 0)
-                betterAccuracyPercentage = ((countGreat - Math.Max(totalHits - amountHitObjectsWithAccuracy, 0)) * 6 + countOk * 2 + countMeh) / (double)(amountHitObjectsWithAccuracy * 6);
-            else
-                betterAccuracyPercentage = 0;
+            // The bounds span 5-6 powers of two, so 20 iterations gets us within 1 part in 2^14 or 2^15, plenty precise 
+            for (int i = 0; i < 20; i++) 
+            {
+                observedProbabilityToGet = DiffUtils.CumulativeBinomialDist(nonGreats, amountHitObjectsWithAccuracy, ((lowerBound + upperBound) / 2));
+                // If it's more unlikely than we think it should be, then 100s are too common, so our estimate is too high
+                if (observedProbabilityToGet < probabilityToGet)
+                {
+                    upperBound = ((lowerBound + upperBound) / 2);
+                } else {
+                    lowerBound = ((lowerBound + upperBound) / 2);
+                }
 
-            // It is possible to reach a negative accuracy with this formula. Cap it at zero - zero points.
-            if (betterAccuracyPercentage < 0)
-                betterAccuracyPercentage = 0;
+            }
+            double probabilityHitNonGreat = ((lowerBound + upperBound) / 2);
+            // Convert this to a number of standard deviations and convert that to UR
+            double stdevsToNonGreat = DiffUtils.ErfcInv(probabilityHitNonGreat) * DiffUtils.SQRT2;
+            double estimatedUnstableRate = (greatHitWindow * 10) / stdevsToNonGreat;
+            // Convert that to accuracy pp
+            double magicScalingConstant = 91300000.0;
+            double accuracyValue = magicScalingConstant / Math.Pow(estimatedUnstableRate, 3);
 
-            // Lots of arbitrary values from testing.
-            // Considering to use derivation from perfect accuracy in a probabilistic manner - assume normal distribution.
-            double accuracyValue = DiffUtils.Pow(1.52163, overallDifficulty) * DiffUtils.Pow(betterAccuracyPercentage, 24) * 2.83;
-
-            // Bonus for many hitcircles - it's harder to keep good accuracy up for longer.
-            accuracyValue *= amountHitObjectsWithAccuracy < 1000
-                ? DiffUtils.Pow(amountHitObjectsWithAccuracy / 1000.0, 0.3)
-                : DiffUtils.Pow(amountHitObjectsWithAccuracy / 1000.0, 0.1);
-
+            // NERDTHEBOX NOTE: this code seems sketchy and bad but i'm leaving it here for now
             // Increasing the accuracy value by object count for Blinds isn't ideal, so the minimum buff is given.
+            //double accuracyValue = 1;
             if (score.Mods.Any(m => m is OsuModBlinds))
                 accuracyValue *= 1.14;
-            else if (score.Mods.Any(m => m is OsuModTraceable))
+            // NERDTHEBOX NOTE: i'm getting rid of this though why does traceable get an acc pp bonus and hidden doesnt it doesnt make any sense. 
+            // zelda101 proves you can still get like 45 UR with traceable so it cant be this big of a deal
+            /*else if (score.Mods.Any(m => m is OsuModTraceable))
             {
                 // Decrease bonus for AR > 10
                 accuracyValue *= 1 + 0.08 * DiffUtils.ReverseLerp(approachRate, 11.5, 10);
-            }
+            }*/
 
             return accuracyValue;
         }
