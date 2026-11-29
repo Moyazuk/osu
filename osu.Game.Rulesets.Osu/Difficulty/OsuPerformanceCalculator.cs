@@ -22,7 +22,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 {
     public class OsuPerformanceCalculator : PerformanceCalculator
     {
-        public const double PERFORMANCE_BASE_MULTIPLIER = 1.12; // This is being adjusted to keep the final pp value scaled around what it used to be when changing things.
+        public const double PERFORMANCE_BASE_MULTIPLIER = 1.595; // This is being adjusted to keep the final pp value scaled around what it used to be when changing things.
         public const double PERFORMANCE_NORM_EXPONENT = 1.1;
 
         private bool usingClassicSliderAccuracy;
@@ -162,6 +162,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             double cognitionValue = OsuDifficultyCalculator.SumCognitionDifficulty(readingValue, flashlightValue);
 
             double totalValue = DiffUtils.Norm(PERFORMANCE_NORM_EXPONENT, aimValue, speedValue, accuracyValue, cognitionValue) * multiplier;
+            totalValue = Math.Pow(totalValue, 0.95);
 
             return new OsuPerformanceAttributes
             {
@@ -314,14 +315,25 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             double stdevsToNonGreat = DiffUtils.ErfcInv(probabilityHitNonGreat) * DiffUtils.SQRT2;
             double estimatedUnstableRate = (greatHitWindow * 10) / stdevsToNonGreat;
             // Convert that to accuracy pp
-            double magicScalingConstant = 91300000.0;
+            double magicScalingConstant = 86000000.0;
             double accuracyValue = magicScalingConstant / Math.Pow(estimatedUnstableRate, 3);
 
             // NERDTHEBOX NOTE: this code seems sketchy and bad but i'm leaving it here for now
             // Increasing the accuracy value by object count for Blinds isn't ideal, so the minimum buff is given.
             //double accuracyValue = 1;
             if (score.Mods.Any(m => m is OsuModBlinds))
+            {
                 accuracyValue *= 1.14;
+            } else {
+                //TEMPORARY CODE TO TEST
+                if (score.Mods.Any(m => m is OsuModHidden))
+                {
+                    accuracyValue *= Math.Pow((1 + ((11 - approachRate) / 50)), 3);
+                } else {
+                    //TODO: MAKE THIS LESS DUMB AND UNMERGABLE!
+                    accuracyValue *= Math.Pow((1 + ((11 - approachRate) / 100)), 3);
+                }
+            }
             // NERDTHEBOX NOTE: i'm getting rid of this though why does traceable get an acc pp bonus and hidden doesnt it doesnt make any sense. 
             // zelda101 proves you can still get like 45 UR with traceable so it cant be this big of a deal
             /*else if (score.Mods.Any(m => m is OsuModTraceable))

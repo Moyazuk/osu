@@ -132,6 +132,17 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Preprocessing
         /// </summary>
         public double OverallDifficulty => (79.5 - HitWindowGreat / 2) / 6;
 
+        /// <summary>
+        /// The
+        /// </summary>
+        public double Alternatingness => 1 + DiffUtils.ReverseLerp(AdjustedDeltaTime, 125, 1000 / 9) / 10;
+
+        /// <summary>
+        /// yes
+        /// </summary>
+        public double Rhythmness { get; private set; }
+
+
         public OsuDifficultyHitObject(HitObject hitObject, HitObject lastObject, double clockRate, List<DifficultyHitObject> objects, int index)
             : base(hitObject, lastObject, clockRate, objects, index)
         {
@@ -407,5 +418,6 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Preprocessing
         {
             return difficultyHitObject.LazyEndPosition ?? difficultyHitObject.BaseObject.StackedPosition;
         }
+        
     }
 }
