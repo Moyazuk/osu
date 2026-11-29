@@ -162,16 +162,27 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             OsuDifficultyHitObject? next,
             double currVelocity)
         {
-            const double acute_angle_multiplier = 0.85;
+            const double acute_angle_multiplier = 0.25;
+            const double direction_change_multiplier = 3;
 
             if (current.Angle == null)
                 return 0;
 
             double currAcuteness = AngleUtils.CalculateFlowAcuteness(current.Angle.Value);
-
             double overlapWeight = calculateOverlapWeight(current, last, lastLast);
 
-            return Math.Pow(currVelocity, 3) * currAcuteness * overlapWeight * acute_angle_multiplier;
+            double directionChangeBonus = 1;
+
+            if (current.AngleSigned != null && last.AngleSigned != null &&
+                current.AngleSigned.Value * last.AngleSigned.Value < 0)
+            {
+                double signConfidence = Math.Sin(Math.Abs(current.AngleSigned.Value)) * Math.Sin(Math.Abs(last.AngleSigned.Value));
+                double distanceConfidence = DiffUtils.Smootherstep(last.LazyJumpDistance, 0, OsuDifficultyHitObject.NORMALISED_DIAMETER);
+
+                directionChangeBonus += direction_change_multiplier * signConfidence * distanceConfidence;
+            }
+
+            return Math.Pow(currVelocity, 3) * currAcuteness * overlapWeight * directionChangeBonus * acute_angle_multiplier;
         }
 
         private static double calculateTransitionAcuteAngleBonus(
@@ -181,7 +192,8 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             OsuDifficultyHitObject? next,
             double currVelocity)
         {
-            const double acute_angle_multiplier = 0.45;
+            const double acute_angle_multiplier = 0.15;
+            const double direction_change_multiplier = 0;
 
             if (next?.Angle == null)
                 return 0;
@@ -189,6 +201,17 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             double currAcuteness = AngleUtils.CalculateFlowAcuteness(next.Angle.Value);
 
             double overlapWeight = calculateOverlapWeight(next, current, last);
+
+            double directionChangeBonus = 1;
+
+            if (current.AngleSigned != null && last.AngleSigned != null &&
+                current.AngleSigned.Value * last.AngleSigned.Value < 0)
+            {
+                double signConfidence = Math.Sin(Math.Abs(current.AngleSigned.Value)) * Math.Sin(Math.Abs(last.AngleSigned.Value));
+                double distanceConfidence = DiffUtils.Smootherstep(last.LazyJumpDistance, 0, OsuDifficultyHitObject.NORMALISED_DIAMETER);
+
+                directionChangeBonus += direction_change_multiplier * signConfidence * distanceConfidence;
+            }
 
             return Math.Pow(currVelocity, 3) * currAcuteness * overlapWeight * acute_angle_multiplier;
         }
@@ -202,7 +225,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             double overlappedNotesWeight,
             bool withSliderTravelDistance)
         {
-            const double velocity_change_multiplier = 1.9;
+            const double velocity_change_multiplier = 1;
 
             if (Math.Max(prevVelocity, currVelocity) == 0)
                 return 0;
@@ -228,7 +251,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             double overlappedNotesWeight,
             bool withSliderTravelDistance)
         {
-            const double velocity_change_multiplier = 1.9;
+            const double velocity_change_multiplier = 2.5;
 
             if (Math.Max(currVelocity, nextVelocity) == 0)
                 return 0;

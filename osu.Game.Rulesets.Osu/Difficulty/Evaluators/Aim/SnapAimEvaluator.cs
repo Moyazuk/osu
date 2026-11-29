@@ -42,11 +42,14 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             snapContinuationDifficulty *= vectorAngleRepetition(osuCurrObj, osuLastObj);
             snapContinuationDifficulty += calculateWideAngleBonus(osuCurrObj, osuLastObj, currDistance, prevDistance, withSliderTravelDistance);
             snapContinuationDifficulty += calculateVelocityChangeBonus(withSliderTravelDistance, prevVelocity, currVelocity, currDistance, osuCurrObj, osuLastObj);
+            //snapTransitionDifficulty += calculate
 
             if (osuCurrObj.BaseObject is Slider && withSliderTravelDistance)
             {
                 snapContinuationDifficulty += calculateSliderBonus(osuCurrObj);
             }
+
+
 
             snapTransitionDifficulty *= previousPFlow;
 

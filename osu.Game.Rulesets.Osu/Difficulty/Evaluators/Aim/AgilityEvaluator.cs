@@ -15,11 +15,11 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
         /// <summary>
         /// Evaluates the difficulty of fast aiming
         /// </summary>
-        public static double EvaluateDifficultyOf(DifficultyHitObject current)
+        public static double EvaluateDifficultyOf(DifficultyHitObject current, double previousPFlow)
         {
             const double previous_delta_influence = 0.5;
 
-            if (current.BaseObject is Spinner)
+            if (current.Index <= 1 || current.BaseObject is Spinner)
                 return 0;
 
             var osuCurrObj = (OsuDifficultyHitObject)current;
@@ -42,7 +42,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
 
             double angleSwitchingBonus = calculateAngleSwitchingBonus(osuCurrObj, osuPrevObj);
 
-            double agilityDifficulty = (1 + angleSwitchingBonus) * 10_000_000 / DiffUtils.Pow(combinedDelta, 3.1);
+            double flowTransitionBonus = calculateFlowTransitionBonus(osuCurrObj, osuPrevObj, previousPFlow);
+
+            double agilityDifficulty = (1 + angleSwitchingBonus + flowTransitionBonus) * 10_000_000 / DiffUtils.Pow(combinedDelta, 3.1);
 
             agilityDifficulty += osuCurrObj.SmallCircleBonus * 5.0;
 
@@ -61,6 +63,16 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             return acutenessDifference *
                    DiffUtils.ReverseLerp(osuPrevObj.LazyJumpDistance, OsuDifficultyHitObject.NORMALISED_RADIUS, OsuDifficultyHitObject.NORMALISED_DIAMETER) *
                    angle_switching_bonus;
+        }
+
+        private static double calculateFlowTransitionBonus(OsuDifficultyHitObject osuCurrObj, OsuDifficultyHitObject? osuPrevObj, double previousPFlow)
+        {
+            double flowTransitionBonus = 0;
+
+            double prevDistance = osuPrevObj.LazyJumpDistance;
+            double prevVelocity = prevDistance / osuPrevObj.AdjustedDeltaTime;
+
+            return DiffUtils.Smootherstep(previousPFlow, 0, 1) * 0.35 * prevVelocity;
         }
     }
 }
