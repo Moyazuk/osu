@@ -22,7 +22,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 {
     public class OsuPerformanceCalculator : PerformanceCalculator
     {
-        public const double PERFORMANCE_BASE_MULTIPLIER = 1.595; // This is being adjusted to keep the final pp value scaled around what it used to be when changing things.
+        public const double PERFORMANCE_BASE_MULTIPLIER = 1.12; // This is being adjusted to keep the final pp value scaled around what it used to be when changing things.
         public const double PERFORMANCE_NORM_EXPONENT = 1.1;
 
         private bool usingClassicSliderAccuracy;
@@ -162,7 +162,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             double cognitionValue = OsuDifficultyCalculator.SumCognitionDifficulty(readingValue, flashlightValue);
 
             double totalValue = DiffUtils.Norm(PERFORMANCE_NORM_EXPONENT, aimValue, speedValue, accuracyValue, cognitionValue) * multiplier;
-            totalValue = Math.Pow(totalValue, 0.95);
+
+            // Stat acc makes acc pp scale more sharply, which tends to nuke low end and buff high end, so I threw this silly thing in to bring values closer to expectations
+            totalValue = Math.Pow(totalValue, 0.95) * 1.4;
 
             return new OsuPerformanceAttributes
             {
@@ -275,21 +277,25 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             if (score.Mods.Any(h => h is OsuModRelax))
                 return 0.0;
 
-            // This percentage only considers HitCircles of any value - in this part of the calculation we focus on hitting the timing hit window.
-            //double betterAccuracyPercentage;
+            // This variable only considers objects that have accuracy - in this part of the calculation we focus on hitting the timing hit window.
             int amountHitObjectsWithAccuracy = attributes.HitCircleCount;
             if (!usingClassicSliderAccuracy || usingScoreV2)
                 amountHitObjectsWithAccuracy += attributes.SliderCount;
-            //TODO: remove sliderend drops?
+            // TODO: remove sliderend drops?
             int nonGreats = countOk + countMeh + countMiss;
             if (nonGreats > amountHitObjectsWithAccuracy)
             {
                 return 0.0;
             }
+
+            // We take a statistical approach, assuming you've been retrying the map for one hour trying to get the known accuracy or better
             double lengthSecs = attributes.MapLength / (1000 * clockRate);
-            double ratioWithUnhelpfulName = (-1 * (Math.Log(lengthSecs / (3600 + lengthSecs), 2))) + 1;
-            lengthSecs = lengthSecs / ratioWithUnhelpfulName;
+            // Not only do short maps allow you to get proportionately more attempts in, 
+            // but more attempts means you're likely retrying earlier into the map, making the map effectively even shorter
+            double retriability = (-1 * (Math.Log(lengthSecs / (3600 + lengthSecs), 2))) + 1;
+            lengthSecs = lengthSecs / retriability;
             double probabilityToGet = lengthSecs / (3600 + lengthSecs);
+
             // We now want to find what the probability of a hit being a non-Great would have to be for the probability of getting the observed score or better to equal probabilityToGet
             // Set up bounds for binary search
             // TODO: prove these bounds 100% always capture the true value?
@@ -311,6 +317,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
             }
             double probabilityHitNonGreat = ((lowerBound + upperBound) / 2);
+
             // Convert this to a number of standard deviations and convert that to UR
             double stdevsToNonGreat = DiffUtils.ErfcInv(probabilityHitNonGreat) * DiffUtils.SQRT2;
             double estimatedUnstableRate = (greatHitWindow * 10) / stdevsToNonGreat;
@@ -318,30 +325,14 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             double magicScalingConstant = 86000000.0;
             double accuracyValue = magicScalingConstant / Math.Pow(estimatedUnstableRate, 3);
 
-            // NERDTHEBOX NOTE: this code seems sketchy and bad but i'm leaving it here for now
-            // Increasing the accuracy value by object count for Blinds isn't ideal, so the minimum buff is given.
-            //double accuracyValue = 1;
-            if (score.Mods.Any(m => m is OsuModBlinds))
+            // Nudges acc pp upwards if AR is low
+            if (score.Mods.Any(m => m is OsuModHidden))
             {
-                accuracyValue *= 1.14;
+                accuracyValue *= Math.Pow((1 + ((11 - Math.Min(11, approachRate)) / 50)), 3);
             } else {
-                //TEMPORARY CODE TO TEST
-                if (score.Mods.Any(m => m is OsuModHidden))
-                {
-                    accuracyValue *= Math.Pow((1 + ((11 - approachRate) / 50)), 3);
-                } else {
-                    //TODO: MAKE THIS LESS DUMB AND UNMERGABLE!
-                    accuracyValue *= Math.Pow((1 + ((11 - approachRate) / 100)), 3);
-                }
+                // TODO: MAKE THIS LESS DUMB AND UNMERGABLE!
+                accuracyValue *= Math.Pow((1 + ((11 - Math.Min(11, approachRate)) / 100)), 3);
             }
-            // NERDTHEBOX NOTE: i'm getting rid of this though why does traceable get an acc pp bonus and hidden doesnt it doesnt make any sense. 
-            // zelda101 proves you can still get like 45 UR with traceable so it cant be this big of a deal
-            /*else if (score.Mods.Any(m => m is OsuModTraceable))
-            {
-                // Decrease bonus for AR > 10
-                accuracyValue *= 1 + 0.08 * DiffUtils.ReverseLerp(approachRate, 11.5, 10);
-            }*/
-
             return accuracyValue;
         }
 
