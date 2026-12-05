@@ -97,6 +97,21 @@ namespace osu.Game.Rulesets.Osu.Difficulty
         public double MapLength { get; set; }
 
         /// <summary>
+        /// TODO: write
+        /// </summary>
+        [JsonProperty("notes_alternating")]
+        public double NotesAlternating { get; set; }
+
+        [JsonProperty("notes_rhythm")]
+        public double NotesRhythm { get; set; }
+
+        [JsonProperty("notes_alternating_and_rhythm")]
+        public double NotesAlternatingAndRhythm { get; set; }
+
+        [JsonProperty("rhythm_average")]
+        public double RhythmAverage { get; set; }
+
+        /// <summary>
         /// The number of hitcircles in the beatmap.
         /// </summary>
         public int HitCircleCount { get; set; }

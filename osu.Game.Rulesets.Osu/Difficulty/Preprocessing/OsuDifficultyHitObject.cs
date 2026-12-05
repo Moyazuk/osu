@@ -451,12 +451,12 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Preprocessing
             // Spinners throw you off your rhythm for the next couple notes, so they're considered a rhythm change
             if (LastObject is Spinner lastSpinner || lastLastObject is Spinner lastlastSpinner)
             {
-                Rhythmness = 1.2;
+                Rhythmness = 1 + RHYTHMNESS_POWER;
                 return;
             }
 
             // We are now free from the edge case mines, there are two preceding objects of which neither are spinners, and we can start determining rhythm
-            // The idea is to look at the last two notes to determine whether the rhythm has changed
+            // The idea is just to look at the last two notes to determine whether the rhythm has changed
             // What makes this a bit complicated is that sliderends are considered helpful for you to anchor your rhythm, so there are more possibilities to check
             double deltaDeltaTime;
             if (LastObject is not Slider lastSlider)
@@ -485,10 +485,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Preprocessing
                 // Third, the sliderhead might evenly divide the prior object's start and the current object
                 deltaDeltaTime = Math.Min(deltaDeltaTime, Math.Abs(AdjustedDeltaTime - lastDifficultyObject.AdjustedDeltaTime));
             }
+
             Rhythmness = 1 + DiffUtils.ReverseLerp(deltaDeltaTime, 0, FULL_RHYTHM_CHANGE) * RHYTHMNESS_POWER;
             return;
-            // Should be unreachable
-            // throw new ArgumentOutOfRangeException();
         }
 
         private Vector2 getEndCursorPosition(OsuDifficultyHitObject difficultyHitObject)

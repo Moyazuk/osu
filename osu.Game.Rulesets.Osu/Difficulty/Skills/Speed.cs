@@ -21,6 +21,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
     public class Speed : Skill
     {
         private readonly List<double> sliderStrains = new List<double>();
+        private readonly List<double> accuracyStrains = new List<double>();
 
         private double currentStrain;
         private double harmonicWeightSum;
@@ -47,6 +48,18 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
             double currentRhythm = RhythmEvaluator.EvaluateDifficultyOf(current);
 
             double totalStrain = currentStrain * currentRhythm;
+
+
+            if (current.BaseObject is HitCircle)
+            {
+                accuracyStrains.Add(((OsuDifficultyHitObject)current).Alternatingness * ((OsuDifficultyHitObject)current).Rhythmness);
+            } else {
+                bool usingClassicSliderAccuracy = Mods.OfType<OsuModClassic>().Any(m => m.NoSliderHeadAccuracy.Value);
+                bool usingScoreV2 = Mods.Any(m => m is ModScoreV2);
+                if (current.BaseObject is Slider && (!usingClassicSliderAccuracy || usingScoreV2)) {
+                    accuracyStrains.Add(((OsuDifficultyHitObject)current).Alternatingness * ((OsuDifficultyHitObject)current).Rhythmness);
+                }
+            }
 
             if (current.BaseObject is Slider)
                 sliderStrains.Add(totalStrain);
@@ -118,6 +131,42 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Skills
 
             // Use a weighted sum of all notes. Constants are arbitrary and give nice values
             return sliderStrains.Sum(s => DiffUtils.Logistic(s / consistentTopObject, 0.88, 10, 1.1));
+        }
+
+        public List<double> CountRhythmfulNotes() 
+        {
+            List<double> RhythmCounts = new List<double>();
+
+            for (int i = 0; i < 3; i++) {
+                RhythmCounts.Add(0.0);
+            }
+
+            foreach(double rhythmness in accuracyStrains)
+            {
+                // TODO: HARDCODED VALUES NOT ATTACHED TO THE CONSTANTS IN ODHO
+                if (rhythmness > 1.0)
+                {
+                    // 0.02 buffer because often notes get 1.01 rhythmness from the bpm not lining up into milliseconds which pushes alternated notes into instead being counted as a third of a rhythm note
+                    if (rhythmness <= 1.12)
+                    {
+                        double notesPerNote = ((rhythmness * rhythmness) - 1) / ((1.12 * 1.12) - 1);
+                        RhythmCounts[0] = RhythmCounts[0] + notesPerNote;
+                    } else if (rhythmness <= 1.32) {
+                        double notesPerNote = ((rhythmness * rhythmness) - 1) / ((1.32 * 1.32) - 1);
+                        RhythmCounts[1] = RhythmCounts[1] + notesPerNote;
+                    } else {
+                        double notesPerNote = ((rhythmness * rhythmness) - 1) / ((1.43 * 1.43) - 1);
+                        RhythmCounts[2] = RhythmCounts[2] + notesPerNote;
+                    }
+                }
+            }
+            //calculating the average just because its nice to look at in osutools
+            double rhythmlessNotes = accuracyStrains.Count - RhythmCounts[0] - RhythmCounts[1] - RhythmCounts[2];
+            double rhythmAverage = rhythmlessNotes + (RhythmCounts[0] * (1.12 * 1.12));
+            rhythmAverage += (RhythmCounts[1] * (1.32 * 1.32)) + (RhythmCounts[2] * (1.43 * 1.43));
+            rhythmAverage = (rhythmAverage / accuracyStrains.Count);
+            RhythmCounts.Add(rhythmAverage);
+            return RhythmCounts;
         }
     }
 }

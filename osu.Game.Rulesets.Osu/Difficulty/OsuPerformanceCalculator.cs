@@ -274,6 +274,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
 
         private double computeAccuracyValue(ScoreInfo score, OsuDifficultyAttributes attributes)
         {
+            //TODO: https://osu.ppy.sh/beatmapsets/4428#osu/24233 3modCL stablizes at 4.8 acc pp as 100 count increases??
             if (score.Mods.Any(h => h is OsuModRelax))
                 return 0.0;
 
@@ -283,7 +284,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty
                 amountHitObjectsWithAccuracy += attributes.SliderCount;
             // TODO: remove sliderend drops?
             int nonGreats = countOk + countMeh + countMiss;
-            if (nonGreats > amountHitObjectsWithAccuracy)
+            if (nonGreats >= amountHitObjectsWithAccuracy)
             {
                 return 0.0;
             }
@@ -299,12 +300,12 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             // We now want to find what the probability of a hit being a non-Great would have to be for the probability of getting the observed score or better to equal probabilityToGet
             // Set up bounds for binary search
             // TODO: prove these bounds 100% always capture the true value?
-            double lowerBound = nonGreats / (double)(amountHitObjectsWithAccuracy * 2);
+            double lowerBound = 0;
             double upperBound = (nonGreats + 1) * 16 / (double)amountHitObjectsWithAccuracy;
-            double observedProbabilityToGet;
+            double observedProbabilityToGet = 0;
 
-            // The bounds span 5-6 powers of two, so 20 iterations gets us within 1 part in 2^14 or 2^15, plenty precise 
-            for (int i = 0; i < 20; i++) 
+            // The bounds span 5-6 powers of two, so 15 iterations gets us within 1 part in 2^9 or 2^10, precise enough since this is a temporary value
+            for (int i = 0; i < 15; i++) 
             {
                 observedProbabilityToGet = DiffUtils.CumulativeBinomialDist(nonGreats, amountHitObjectsWithAccuracy, ((lowerBound + upperBound) / 2));
                 // If it's more unlikely than we think it should be, then 100s are too common, so our estimate is too high
@@ -318,11 +319,48 @@ namespace osu.Game.Rulesets.Osu.Difficulty
             }
             double probabilityHitNonGreat = ((lowerBound + upperBound) / 2);
 
-            // Convert this to a number of standard deviations and convert that to UR
+            // Convert this to a number of standard deviations
             double stdevsToNonGreat = DiffUtils.ErfcInv(probabilityHitNonGreat) * DiffUtils.SQRT2;
+            // Convert that to UR
             double estimatedUnstableRate = (greatHitWindow * 10) / stdevsToNonGreat;
+
+            // PHASE 2 begins: accounting for rhythm
+            double expectedNonGreats = probabilityHitNonGreat * amountHitObjectsWithAccuracy;
+            // We want to find the UR where we are expected to get our expectedAverageNonGreats, 
+            // now considering that alternated notes and notes with rhythm changes should have a greater deviation
+
+            // Binary searching again.
+            // This can't be lower than the case where every note gets max deviation bonus
+            // TODO/WARNING: HARDCODED VALUES NOT ATTACHED TO THE CONSTANTS IN OSUDIFFICULTYHITOBJECT
+            lowerBound = estimatedUnstableRate / 1.44;
+            // And can't be higher than the case where no note gets any bonus. 0.01 fudge factors to account for imprecision in previous search
+            upperBound = estimatedUnstableRate * 1.01;
+            double observedNonGreats = 0;
+            double rhythmlessNotes = amountHitObjectsWithAccuracy - attributes.NotesAlternating - attributes.NotesRhythm - attributes.NotesAlternatingAndRhythm;
+            // The bounds are tight, so 15 iterations gets us roughly within 1 part in 100,000, plenty precise 
+            for (int i = 0; i < 15; i++) 
+            {
+                observedNonGreats = 0;
+                double currentURGuess = (lowerBound + upperBound) / 2;
+                observedNonGreats += rhythmlessNotes * DiffUtils.Erfc(((10 * greatHitWindow) / currentURGuess) / DiffUtils.SQRT2);
+                // TODO/WARNING: MORE HARDCODED VALUES
+                observedNonGreats += attributes.NotesAlternating * DiffUtils.Erfc(((10 * greatHitWindow) / (currentURGuess * 1.12)) / DiffUtils.SQRT2);
+                observedNonGreats += attributes.NotesRhythm * DiffUtils.Erfc(((10 * greatHitWindow) / (currentURGuess * 1.32)) / DiffUtils.SQRT2);
+                observedNonGreats += attributes.NotesAlternatingAndRhythm * DiffUtils.Erfc(((10 * greatHitWindow) / (currentURGuess * 1.43)) / DiffUtils.SQRT2);
+                // If there are more 100s then there should be, we need to lower our UR guess
+                if (observedNonGreats > expectedNonGreats)
+                {
+                    upperBound = ((lowerBound + upperBound) / 2);
+                } else {
+                    lowerBound = ((lowerBound + upperBound) / 2);
+                }
+
+            }
+            estimatedUnstableRate = ((lowerBound + upperBound) / 2);
+
+
             // Convert that to accuracy pp
-            double magicScalingConstant = 86000000.0;
+            double magicScalingConstant = 55000000.0;
             double accuracyValue = magicScalingConstant / Math.Pow(estimatedUnstableRate, 3);
 
             // Nudges acc pp upwards if AR is low
