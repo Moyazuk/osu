@@ -42,7 +42,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             snapContinuationDifficulty *= vectorAngleRepetition(osuCurrObj, osuLastObj);
             snapContinuationDifficulty += calculateWideAngleBonus(osuCurrObj, osuLastObj, currDistance, prevDistance, withSliderTravelDistance);
             snapContinuationDifficulty += calculateVelocityChangeBonus(withSliderTravelDistance, prevVelocity, currVelocity, currDistance, osuCurrObj, osuLastObj);
-            //snapTransitionDifficulty += calculate
+            snapTransitionDifficulty += calculateFlowTransitionBonus(osuCurrObj, osuLastObj, currVelocity, prevVelocity);
 
             if (osuCurrObj.BaseObject is Slider && withSliderTravelDistance)
             {
@@ -216,6 +216,28 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             double baseNerf = 1 - maximum_repetition_nerf * DiffUtils.ReverseLerp(lastAngle, double.DegreesToRadians(180), double.DegreesToRadians(0)) * angleDifferenceAdjusted;
 
             return DiffUtils.Pow(baseNerf + (1 - baseNerf) * vectorRepetition * maximum_vector_influence * stackFactor, 2);
+        }
+
+        private static double calculateFlowTransitionBonus(OsuDifficultyHitObject osuCurrObj, OsuDifficultyHitObject osuLastObj, double currVelocity, double prevVelocity)
+        {
+            const double flow_transition_multiplier = 1.0;
+
+            if (osuCurrObj.Angle == null || prevVelocity == 0)
+                return 0;
+
+            // Angle at the last object: π = straight continuation, 0 = full reversal.
+            double angle = osuCurrObj.Angle.Value;
+
+            // Split incoming velocity into parts along and across the snap direction.
+            double along = -prevVelocity * Math.Cos(angle);        // > 0 helps the snap, < 0 opposes it
+            double perpendicular = prevVelocity * Math.Sin(angle);
+
+            double opposing = Math.Max(0, -along);                    // momentum aimed backwards must be killed
+            double overshoot = Math.Max(0, along - 2 * currVelocity); // more forward speed than the snap can use
+
+            double mismatch = Math.Sqrt(perpendicular * perpendicular + opposing * opposing + overshoot * overshoot);
+
+            return mismatch * flow_transition_multiplier;
         }
 
         private static double highBpmBonus(double ms) => 1 / (1 - DiffUtils.Pow(0.03, DiffUtils.Pow(ms / 1000, 0.65)));

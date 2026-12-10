@@ -43,8 +43,8 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
 
             // Apply high circle size bonus to the base velocity.
             // We use reduced CS bonus here because the bonus was made for an evaluator with a different d/t scaling
-            flowContinuationDifficulty += osuCurrObj.SmallCircleBonus;
-            flowTransitionDifficulty += osuCurrObj.SmallCircleBonus;
+            flowContinuationDifficulty *= 1 + osuCurrObj.SmallCircleBonus * 2;
+            flowTransitionDifficulty *= 1 + osuCurrObj.SmallCircleBonus * 2;
 
             flowContinuationDifficulty *= calculateRhythmChangeBonus(osuCurrObj, osuLastObj);
             flowContinuationDifficulty *= calculateAngularVelocityBonus(osuCurrObj, osuLastObj);
@@ -81,7 +81,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             {
                 double nextDistance = withSliderTravelDistance ? osuNextObj.LazyJumpDistance : osuNextObj.JumpDistance;
 
-                double nextVelocity = nextDistance / osuLastObj.AdjustedDeltaTime;
+                double nextVelocity = nextDistance / osuNextObj.AdjustedDeltaTime;
 
                 flowTransitionDifficulty += calculateTransitionVelocityChangeBonus(
                     osuCurrObj,
@@ -106,10 +106,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             double flowDifficulty = flowTransitionDifficulty + flowContinuationDifficulty;
 
             // Final velocity is being raised to a power because flow difficulty scales harder with both high distance and time, and we want to account for that
-            flowDifficulty = DiffUtils.Pow(flowDifficulty, 1.45);
+            flowDifficulty = DiffUtils.Pow(flowDifficulty, 1);
 
-            // Reduce difficulty for low spacing since spacing below radius is always to be flowed
-            return flowDifficulty * DiffUtils.Smootherstep(currDistance, 0, OsuDifficultyHitObject.NORMALISED_RADIUS);
+            return flowDifficulty;
         }
 
         private static double calculateRhythmChangeBonus(OsuDifficultyHitObject current, OsuDifficultyHitObject last)
