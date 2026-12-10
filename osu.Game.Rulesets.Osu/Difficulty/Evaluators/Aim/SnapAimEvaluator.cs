@@ -44,9 +44,9 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             snapContinuationDifficulty += calculateVelocityChangeBonus(withSliderTravelDistance, prevVelocity, currVelocity, currDistance, osuCurrObj, osuLastObj);
             snapTransitionDifficulty += calculateFlowTransitionBonus(osuCurrObj, osuLastObj, currVelocity, prevVelocity);
 
-            if (osuCurrObj.BaseObject is Slider && withSliderTravelDistance)
+            if (osuCurrObj.BaseObject is Slider slider && withSliderTravelDistance)
             {
-                snapContinuationDifficulty += calculateSliderBonus(osuCurrObj);
+                snapContinuationDifficulty += calculateSliderBonus(osuCurrObj, slider);
             }
 
 
@@ -144,12 +144,15 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             return velocityChangeBonus * velocity_change_multiplier;
         }
 
-        private static double calculateSliderBonus(OsuDifficultyHitObject osuCurrObj)
+        private static double calculateSliderBonus(OsuDifficultyHitObject osuCurrObj, Slider slider)
         {
             const double slider_multiplier = 1.35;
 
+            // Bonus for repeat sliders until a better per nested object strain system can be achieved.
+            double adjustedTravelDistance = osuCurrObj.LazyTravelDistance * Math.Max(1, DiffUtils.Pow(slider.RepeatCount, 0.3));
+
             // Reward sliders based on velocity.
-            double sliderBonus = osuCurrObj.TravelDistance / osuCurrObj.TravelTime;
+            double sliderBonus = adjustedTravelDistance / osuCurrObj.LazyTravelTime;
             double rescaledSliderBonus = sliderBonus < 1 ? sliderBonus : DiffUtils.Pow(sliderBonus, 0.75);
 
             return rescaledSliderBonus * slider_multiplier;
