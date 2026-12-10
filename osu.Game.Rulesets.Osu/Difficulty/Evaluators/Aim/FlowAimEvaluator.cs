@@ -161,7 +161,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             OsuDifficultyHitObject? next,
             double currVelocity)
         {
-            const double acute_angle_multiplier = 0.25;
+            const double acute_angle_multiplier = 0.35;
             const double direction_change_multiplier = 3;
 
             if (current.Angle == null)
@@ -250,7 +250,7 @@ namespace osu.Game.Rulesets.Osu.Difficulty.Evaluators.Aim
             double overlappedNotesWeight,
             bool withSliderTravelDistance)
         {
-            const double velocity_change_multiplier = 2.5;
+            const double velocity_change_multiplier = 0.35;
 
             if (Math.Max(currVelocity, nextVelocity) == 0)
                 return 0;
